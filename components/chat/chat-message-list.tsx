@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useSyncExternalStore } from "react";
 import { ChevronLeft } from "lucide-react";
-import { loadChatSessions, loadChatContacts, ChatSession, createOrGetSession, createGroupSession, pushChatMessage, addChatContact, loadChatMessages, getLastVisibleSessionMessage, getChatMessagePreview } from "@/lib/chat-storage";
+import { loadChatSessions, loadChatContacts, ChatSession, createOrGetSession, createZeroMemorySession, createGroupSession, pushChatMessage, addChatContact, loadChatMessages, getLastVisibleSessionMessage, getChatMessagePreview } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
 import { Character } from "@/lib/character-types";
 import { resolveUserIdentity } from "@/lib/settings-storage";
@@ -112,6 +112,7 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
 
     const [showUserProfile, setShowUserProfile] = useState(false);
     const [showContactPicker, setShowContactPicker] = useState(false);
+    const [showZeroMemoryPicker, setShowZeroMemoryPicker] = useState(false);
     const [showGroupCreate, setShowGroupCreate] = useState(false);
     // 重复会话合并弹窗：进列表时检测一次，用户按组勾选
     const [mergePrompt, setMergePrompt] = useState<DuplicateSessionGroup[] | null>(null);
@@ -223,6 +224,14 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                                     onClick={() => {
                                         setShowPlusMenu(false);
                                         setShowContactPicker(true);
+                                    }}
+                                />
+                                <MenuOption
+                                    icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" /></svg>}
+                                    label="零记忆新会话"
+                                    onClick={() => {
+                                        setShowPlusMenu(false);
+                                        setShowZeroMemoryPicker(true);
                                     }}
                                 />
                                 <MenuOption
@@ -577,6 +586,28 @@ export function ChatMessageList({ onCloseApp, activeSession, onSelectSession, on
                 />
             )}
 
+            {/* Zero Memory Contact Picker */}
+            {showZeroMemoryPicker && (
+                <ContactPicker
+                    title="选择角色开启零记忆会话"
+                    onClose={() => setShowZeroMemoryPicker(false)}
+                    onSelect={(charId) => {
+                        const session = createZeroMemorySession(charId);
+                        const chars = loadCharacters();
+                        const char = chars.find(c => c.id === charId);
+                        pushChatMessage({
+                            sessionId: session.id,
+                            role: "system",
+                            content: `已开启与${char?.name || "角色"}的零记忆新对话。此会话不携带角色的历史记忆与剧情状态。`,
+                            status: "sent",
+                        });
+                        setSessions(loadChatSessions());
+                        onSelectSession(session);
+                        setShowZeroMemoryPicker(false);
+                    }}
+                />
+            )}
+
             {/* Merge Duplicate Sessions Modal */}
             {mergePrompt && (
                 <div className="modal-overlay" onClick={() => setMergePrompt(null)}>
@@ -708,7 +739,7 @@ function MascotSessionItem({
     );
 }
 
-function ContactPicker({ onClose, onSelect }: { onClose: () => void; onSelect: (charId: string) => void }) {
+function ContactPicker({ title = "选择联系人", onClose, onSelect }: { title?: string; onClose: () => void; onSelect: (charId: string) => void }) {
     const contacts = loadChatContacts();
     const chars = loadCharacters();
 
@@ -719,7 +750,7 @@ function ContactPicker({ onClose, onSelect }: { onClose: () => void; onSelect: (
     return (
         <div className="modal-overlay" onClick={onClose}>
             <div className="modal-dialog" onClick={e => e.stopPropagation()}>
-                <span className="modal-header-title">选择联系人</span>
+                <span className="modal-header-title">{title}</span>
                 {enrichedContacts.length === 0 ? (
                     <span className="menu-desc">暂无联系人，请先添加好友</span>
                 ) : (
@@ -804,9 +835,16 @@ function SessionItem({ session, onSelect, isPinned }: { session: ChatSession, on
             )}
             <div className="flex-1 overflow-hidden h-[48px] flex flex-col justify-center gap-1">
                 <div className="flex justify-between items-center">
-                    <span className="ts-16 font-medium text-[var(--c-text-title)] truncate">
-                        {isGroup ? (session.groupName || "群聊") : (session.alias || character?.name || `User_${session.contactId.slice(-4)}`)}
-                    </span>
+                    <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
+                        <span className="ts-16 font-medium text-[var(--c-text-title)] truncate">
+                            {isGroup ? (session.groupName || "群聊") : (session.alias || character?.name || `User_${session.contactId.slice(-4)}`)}
+                        </span>
+                        {session.isZeroMemory && (
+                            <span className="ts-10 px-1 py-0.5 rounded bg-[var(--c-input)] text-[var(--c-icon)] font-medium shrink-0 leading-none">
+                                零记忆
+                            </span>
+                        )}
+                    </div>
                     <span className="ts-12 text-[var(--c-icon)] font-medium">
                         {formatChatUiTime(displayTime)}
                     </span>

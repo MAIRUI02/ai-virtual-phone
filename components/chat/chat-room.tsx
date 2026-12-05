@@ -2812,9 +2812,11 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         throwIfGenerationStopped(options);
         const responseBatchId = options?.responseBatchId || createResponseBatchId();
         const rawResponseText = options?.rawResponseText ?? aiResponseText;
-        const previousState = session.isGroup
-            ? getLatestStateValues(session.id)
-            : getLatestCharacterStateValues(session.contactId);
+        const previousState = session.isZeroMemory
+            ? []
+            : (session.isGroup
+                ? getLatestStateValues(session.id)
+                : getLatestCharacterStateValues(session.contactId));
 
         const { parts: rawParts, stateValues, freshStateValues, statusPanel, innerMonologue } = parseAIResponse(aiResponseText, previousState);
         const parts = stripInvalidStickerParts(rawParts);
@@ -3301,7 +3303,9 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                 if (!isCurrentGeneration()) return;
                 const result = await splitAndSaveAIMessages(flattenCompletionResult(cr), { ...generationGuard, reasoningText: capturedReasoning, instantReveal: isSessionStreamingEnabled(session, true) });
                 if (!isCurrentGeneration()) return;
-                scheduleFollowUp(session.id, 0, result.stateValues);
+                if (!session.isZeroMemory) {
+                    scheduleFollowUp(session.id, 0, result.stateValues);
+                }
                 handleCallTrigger(result.triggerCall);
                 shouldRunDeclineReply = Boolean(result.hasDecline);
             }
@@ -5425,6 +5429,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                         <ChevronLeft size={24} strokeWidth={1.5} />
                     </button>
                     <span className="page-title" style={{ position: 'relative' }}>
+                        {session.isZeroMemory ? "[零记忆] " : ""}
                         {offlineMode ? "线下 · " : ""}
                         {session.isGroup
                             ? `${session.groupName || "群聊"}(${(session.participantIds?.length || 0) + (session.isSpectator ? 0 : 1)})`

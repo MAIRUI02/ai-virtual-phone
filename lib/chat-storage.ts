@@ -77,6 +77,8 @@ export type ChatSession = {
     groupMutes?: Record<string, string>; // (characterId | "self") → mute expiry ISO
     allowAdminActionsOnUser?: boolean; // characters may kick/mute the user (default off)
     isSpectator?: boolean; // 围观群：用户不在群内，只能生成/线下
+    /** 零记忆会话：不加载核心记忆/长期记忆/跨应用动态，也不回写记忆库 */
+    isZeroMemory?: boolean;
 };
 
 export type ChatMessageStatus = "sending" | "sent" | "read" | "failed";
@@ -659,7 +661,7 @@ function normalizeChatSessions(sessions: ChatSession[]): NormalizedSessionList {
     for (const id of idOrder) {
         const session = byId.get(id);
         if (!session) continue;
-        if (session.isGroup) {
+        if (session.isGroup || session.isZeroMemory) {
             normalized.push(session);
             continue;
         }
@@ -1056,6 +1058,23 @@ export function saveChatSessions(sessions: ChatSession[]) {
     }
     if (normalized.changed || redirectedMessages > 0 || refreshed.changed) dbReplaceSessions(refreshed.items);
     else dbPutSessions(refreshed.items);
+}
+
+export function createZeroMemorySession(contactId: string): ChatSession {
+    const sessions = loadChatSessions();
+    const newSession: ChatSession = {
+        id: `sess_zm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        contactId,
+        unreadCount: 0,
+        updatedAt: new Date().toISOString(),
+        isPinned: false,
+        isZeroMemory: true,
+        bilingualTranslationEnabled: true,
+        collapseBilingualTranslation: true,
+        visionImagePromptLimit: DEFAULT_VISION_IMAGE_PROMPT_LIMIT,
+    };
+    saveChatSessions([newSession, ...sessions]);
+    return newSession;
 }
 
 export function createOrGetSession(contactId: string): ChatSession {

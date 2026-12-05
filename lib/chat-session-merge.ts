@@ -54,6 +54,7 @@ function sessionActivityTime(session: ChatSession): number {
 }
 
 function duplicateKey(session: ChatSession): string | null {
+    if (session.isZeroMemory) return null;
     if (!session.isGroup) return `direct:${session.contactId}`;
     const members = [...(session.participantIds || [])].sort();
     if (members.length === 0) return null;

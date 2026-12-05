@@ -1905,15 +1905,16 @@ export async function buildChatPromptMessages(
         }
     }
 
+    const isZeroMemory = session.isZeroMemory === true;
     const [memResults, coreResults, musicLocal, musicCloud] = await Promise.all([
-        retrieveMemoriesForPrompt(character.id, wbActivationContext, memConfig).catch(() => null),
-        retrieveCoreMemoriesForPrompt(character.id, memConfig).catch(() => null),
+        !isZeroMemory ? retrieveMemoriesForPrompt(character.id, wbActivationContext, memConfig).catch(() => null) : Promise.resolve(null),
+        !isZeroMemory ? retrieveCoreMemoriesForPrompt(character.id, memConfig).catch(() => null) : Promise.resolve(null),
         buildMusicLocalMacro(),
         buildMusicCloudMacro(),
     ]);
 
-    const longTermMemories = memResults ? formatLongTermMemories(memResults) : "";
-    const coreMemories = coreResults ? formatCoreMemories(coreResults) : "";
+    const longTermMemories = !isZeroMemory && memResults ? formatLongTermMemories(memResults) : "";
+    const coreMemories = !isZeroMemory && coreResults ? formatCoreMemories(coreResults) : "";
     const scheduleSummary = buildCalendarScheduleMarker("character", character.id, getWeekStartIso(now));
     const currentSchedule = getCurrentCalendarScheduleForPrompt("character", character.id, now);
     const musicOnlineHint = isNeteaseConfigured() ? "- 你可以推荐任何歌曲，系统会在线搜索并播放。不局限于用户本地音乐库。\n" : "\n";
@@ -1948,7 +1949,7 @@ export async function buildChatPromptMessages(
         userIdentity,
         appId: resolvedAppId,
         appTags: effectiveAppTags,
-        initialStateValues: getLatestCharacterStateValues(character.id),
+        initialStateValues: isZeroMemory ? [] : getLatestCharacterStateValues(character.id),
         followUpCount: options?.followUpCount,
         followUpDelay: options?.followUpDelay,
         timedWakeElapsedMinutes: options?.timedWakeElapsedMinutes,
@@ -1960,8 +1961,8 @@ export async function buildChatPromptMessages(
         longTermMemories,
         worldBookActivationContext: options?.worldBookActivationContext || wbActivationContext,
         activateAllWorldBooks: options?.activateAllWorldBooks,
-        recentBlocks,
-        unifiedRecentItems,
+        recentBlocks: isZeroMemory ? [] : recentBlocks,
+        unifiedRecentItems: isZeroMemory ? [] : unifiedRecentItems,
         customStickerNames: getCustomStickerNames(character.id),
         customStickerExample: getCustomStickerExample(character.id),
         musicLocal,
@@ -2913,15 +2914,18 @@ async function generateChatCompletionCore(
     }
 
     // Memory: increment event counter + check if summarization needed (non-blocking)
-    (async () => {
-        try {
-            incrementEventCounter(character.id); // user message
-            incrementEventCounter(character.id); // AI reply
-            await maybeRunSummarization(character.id, character.name);
-        } catch (err) {
-            console.warn("[ChatEngine] Memory counter/summarization failed:", err);
-        }
-    })();
+    // 零记忆会话不计入事件、不回写记忆总结，保持干净隔离
+    if (!session.isZeroMemory) {
+        (async () => {
+            try {
+                incrementEventCounter(character.id); // user message
+                incrementEventCounter(character.id); // AI reply
+                await maybeRunSummarization(character.id, character.name);
+            } catch (err) {
+                console.warn("[ChatEngine] Memory counter/summarization failed:", err);
+            }
+        })();
+    }
 
     return { parts };
 }
